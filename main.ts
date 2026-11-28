@@ -1,25 +1,29 @@
-import * as disk from "node:fs";
-import { join as childPath } from "node:path";
-import { fileURLToPath as localFilePath } from "node:url";
-import { buildDossier as assembleEntryDossier } from "./vendor/makefun-frontend.ts";
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-frontend.ts';
 
-const repositoryRoot = localFilePath(new URL("./", import.meta.url));
-const outputFolder = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const submittedScreenshots = childPath(outputFolder, "screenshots");
-const repositoryScreenshots = childPath(repositoryRoot, "screenshots");
+const repositoryRoot = dirname(fileURLToPath(import.meta.url));
+const outputDirectory = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
+const appSourceDirectory = join(repositoryRoot, 'app');
+const screenshotSourceDirectory = join(repositoryRoot, 'screenshots');
+const appOutputDirectory = join(outputDirectory, 'app');
+const screenshotOutputDirectory = join(outputDirectory, 'screenshots');
 
-// Hand in the app tree together with any captured previews.
-disk.mkdirSync(outputFolder, { recursive: true });
-disk.cpSync(childPath(repositoryRoot, "app"), childPath(outputFolder, "app"), { recursive: true });
-disk.mkdirSync(submittedScreenshots, { recursive: true });
-if (disk.existsSync(repositoryScreenshots)) disk.cpSync(repositoryScreenshots, submittedScreenshots, { recursive: true });
+mkdirSync(outputDirectory, { recursive: true });
+// The dossier describes the app files copied into this output.
+cpSync(appSourceDirectory, appOutputDirectory, { recursive: true });
+mkdirSync(screenshotOutputDirectory, { recursive: true });
+// Keep the screenshots folder present even when the repository has no captures.
+if (existsSync(screenshotSourceDirectory)) {
+  cpSync(screenshotSourceDirectory, screenshotOutputDirectory, { recursive: true });
+}
 
-// These limits keep the dossier within the entry's allotted size.
-const dossierBytes = assembleEntryDossier(outputFolder, {
-  text_max_bytes: 163_840,
-  screenshots: { max: 4, max_bytes: 262_144 },
+// These limits bound the text, screenshots, and copied app inventory.
+const dossierBytes = buildDossier(outputDirectory, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
   app_max_files: 993,
-  app_max_bytes: 16_777_216,
+  app_max_bytes: 16777216,
 });
-// Preserve the builder's exact bytes in the submitted dossier.
-disk.writeFileSync(childPath(outputFolder, "dossier.json"), dossierBytes);
+writeFileSync(join(outputDirectory, 'dossier.json'), dossierBytes);
